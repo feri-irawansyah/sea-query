@@ -587,31 +587,6 @@ impl TableCreateStatement {
         self.temporary
     }
 
-    /// Return table options.
-    pub fn get_options(&self) -> &[TableOpt] {
-        &self.options
-    }
-
-    /// Return check constraints.
-    pub fn get_check(&self) -> &[Check] {
-        &self.check
-    }
-
-    /// Return the partition strategy, if set.
-    pub fn get_partition_by(&self) -> Option<&PartitionBy> {
-        self.partition_by.as_ref()
-    }
-
-    /// Return the parent table reference for a partition, if set.
-    pub fn get_partition_of(&self) -> Option<&TableRef> {
-        self.partition_of.as_ref()
-    }
-
-    /// Return the partition values, if set.
-    pub fn get_partition_values(&self) -> Option<&PartitionValues> {
-        self.partition_values.as_ref()
-    }
-
     /// Rewriting extra param. You should take care self about concat extra params. Add extra after options.
     /// Example for PostgresSQL [Citus](https://github.com/citusdata/citus) extension:
     /// ```
@@ -768,40 +743,14 @@ mod tests {
         let empty = TableCreateStatement::new();
         assert!(!empty.is_if_not_exists());
         assert!(!empty.is_temporary());
-        assert!(empty.get_options().is_empty());
-        assert!(empty.get_check().is_empty());
-        assert!(empty.get_partition_by().is_none());
-        assert!(empty.get_partition_of().is_none());
-        assert!(empty.get_partition_values().is_none());
 
         let statement = Table::create()
             .table(Alias::new("items"))
             .if_not_exists()
             .temporary()
-            .engine("InnoDB")
-            .check(Check::unnamed(Expr::val(1)))
-            .partition_by_range([Alias::new("id")])
-            .partition_of(Alias::new("parent_items"))
-            .values_in([Expr::val(1)])
             .to_owned();
 
         assert!(statement.is_if_not_exists());
         assert!(statement.is_temporary());
-        assert_eq!(statement.get_options().len(), 1);
-        match &statement.get_options()[0] {
-            TableOpt::Engine(engine) => assert_eq!(engine, "InnoDB"),
-            option => panic!("unexpected option: {option:?}"),
-        }
-        assert_eq!(statement.get_check().len(), 1);
-        assert!(matches!(
-            statement.get_partition_by(),
-            Some(PartitionBy::Range(_))
-        ));
-        let expected_parent = Alias::new("parent_items").into_table_ref();
-        assert_eq!(statement.get_partition_of(), Some(&expected_parent));
-        assert!(matches!(
-            statement.get_partition_values(),
-            Some(PartitionValues::In(_))
-        ));
     }
 }
