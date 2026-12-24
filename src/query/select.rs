@@ -327,6 +327,11 @@ impl SelectStatement {
         }
     }
 
+    /// Return the ORDER BY expressions.
+    pub fn get_orders(&self) -> &[OrderExpr] {
+        &self.orders
+    }
+
     /// A shorthand to express if ... else ... when constructing the select statement.
     ///
     /// # Examples
