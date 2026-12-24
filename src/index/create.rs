@@ -340,6 +340,36 @@ impl IndexCreateStatement {
         &self.index
     }
 
+    /// Return the target table, if set.
+    pub fn get_table(&self) -> Option<&TableRef> {
+        self.table.as_ref()
+    }
+
+    /// Return whether the index is created concurrently.
+    pub fn is_concurrently(&self) -> bool {
+        self.concurrently
+    }
+
+    /// Return whether `IF NOT EXISTS` was requested.
+    pub fn is_if_not_exists(&self) -> bool {
+        self.if_not_exists
+    }
+
+    /// Return the index type, if set.
+    pub fn get_index_type(&self) -> Option<&IndexType> {
+        self.index_type.as_ref()
+    }
+
+    /// Return the partial-index filter condition.
+    pub fn get_where(&self) -> &ConditionHolder {
+        &self.r#where
+    }
+
+    /// Return the included columns.
+    pub fn get_include_columns(&self) -> &[DynIden] {
+        &self.include_columns
+    }
+
     pub fn take(&mut self) -> Self {
         Self {
             table: self.table.take(),
@@ -389,5 +419,48 @@ impl ConditionalStatement for IndexCreateStatement {
     {
         self.r#where.add_condition(condition.into_condition());
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Alias, Expr, ExprTrait, Index, IndexOrder};
+
+    #[test]
+    fn exposes_index_create_state() {
+        let empty = IndexCreateStatement::new();
+        assert!(empty.get_table().is_none());
+        assert!(!empty.is_concurrently());
+        assert!(!empty.is_if_not_exists());
+        assert!(empty.get_index_type().is_none());
+        assert!(empty.get_where().is_empty());
+        assert!(empty.get_include_columns().is_empty());
+
+        let statement = Index::create()
+            .name("idx_items")
+            .table(Alias::new("items"))
+            .col(Alias::new("id"))
+            .col(IndexColumn::from((Alias::new("name"), IndexOrder::Desc)))
+            .if_not_exists()
+            .unique()
+            .concurrently()
+            .full_text()
+            .include(Alias::new("name"))
+            .and_where(Expr::col(Alias::new("active")).eq(true))
+            .to_owned();
+
+        let expected_table = Alias::new("items").into_table_ref();
+        assert_eq!(statement.get_table(), Some(&expected_table));
+        assert!(statement.is_concurrently());
+        assert!(statement.is_if_not_exists());
+        assert!(matches!(
+            statement.get_index_type(),
+            Some(IndexType::FullText)
+        ));
+        assert!(!statement.get_where().is_empty());
+        assert_eq!(statement.get_include_columns().len(), 1);
+        assert_eq!(statement.get_include_columns()[0].to_string(), "name");
+        assert_eq!(statement.get_index_spec().get_columns().len(), 2);
     }
 }

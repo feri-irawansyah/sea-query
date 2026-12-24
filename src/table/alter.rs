@@ -64,6 +64,30 @@ pub enum TableAlterOption {
     DropConstraintIfExists(DynIden),
 }
 
+impl AddColumnOption {
+    /// Return the column definition being added.
+    pub fn get_column(&self) -> &ColumnDef {
+        &self.column
+    }
+
+    /// Return whether `IF NOT EXISTS` was requested.
+    pub fn is_if_not_exists(&self) -> bool {
+        self.if_not_exists
+    }
+}
+
+impl DropColumnOption {
+    /// Return the name of the column being dropped.
+    pub fn get_column_name(&self) -> &DynIden {
+        &self.column_name
+    }
+
+    /// Return whether `IF EXISTS` was requested.
+    pub fn is_if_exists(&self) -> bool {
+        self.if_exists
+    }
+}
+
 impl TableAlterStatement {
     /// Construct alter table statement
     pub fn new() -> Self {
@@ -460,6 +484,16 @@ impl TableAlterStatement {
             options: std::mem::take(&mut self.options),
         }
     }
+
+    /// Return the target table, if set.
+    pub fn get_table(&self) -> Option<&TableRef> {
+        self.table.as_ref()
+    }
+
+    /// Return the alter options.
+    pub fn get_options(&self) -> &[TableAlterOption] {
+        &self.options
+    }
 }
 
 impl SchemaStatementBuilder for TableAlterStatement {
@@ -477,5 +511,64 @@ impl TableAlterStatement {
 
     pub fn to_string<T: SchemaBuilder>(&self, schema_builder: T) -> String {
         <Self as SchemaStatementBuilder>::to_string(self, schema_builder)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Alias, Table};
+
+    #[test]
+    fn exposes_table_alter_state() {
+        let empty = TableAlterStatement::new();
+        assert!(empty.get_table().is_none());
+        assert!(empty.get_options().is_empty());
+
+        let statement = Table::alter()
+            .table(Alias::new("items"))
+            .add_column(ColumnDef::new(Alias::new("new_col")).string_len(32))
+            .add_column_if_not_exists(ColumnDef::new(Alias::new("optional_col")).integer())
+            .drop_column(Alias::new("old_col"))
+            .drop_column_if_exists(Alias::new("legacy_col"))
+            .to_owned();
+
+        let expected_table = Alias::new("items").into_table_ref();
+        assert_eq!(statement.get_table(), Some(&expected_table));
+
+        let options = statement.get_options();
+        assert_eq!(options.len(), 4);
+
+        match &options[0] {
+            TableAlterOption::AddColumn(option) => {
+                assert_eq!(option.get_column().get_column_name(), "new_col");
+                assert!(!option.is_if_not_exists());
+            }
+            option => panic!("unexpected option: {option:?}"),
+        }
+
+        match &options[1] {
+            TableAlterOption::AddColumn(option) => {
+                assert_eq!(option.get_column().get_column_name(), "optional_col");
+                assert!(option.is_if_not_exists());
+            }
+            option => panic!("unexpected option: {option:?}"),
+        }
+
+        match &options[2] {
+            TableAlterOption::DropColumn(option) => {
+                assert_eq!(option.get_column_name().to_string(), "old_col");
+                assert!(!option.is_if_exists());
+            }
+            option => panic!("unexpected option: {option:?}"),
+        }
+
+        match &options[3] {
+            TableAlterOption::DropColumn(option) => {
+                assert_eq!(option.get_column_name().to_string(), "legacy_col");
+                assert!(option.is_if_exists());
+            }
+            option => panic!("unexpected option: {option:?}"),
+        }
     }
 }
