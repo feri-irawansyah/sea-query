@@ -60,6 +60,30 @@ impl OnConflict {
         Default::default()
     }
 
+    // AI-generated:
+    /// Return the conflict target.
+    pub fn get_targets(&self) -> &OnConflictTarget {
+        &self.targets
+    }
+
+    // AI-generated:
+    /// Return the target filter condition.
+    pub fn get_target_where(&self) -> &ConditionHolder {
+        &self.target_where
+    }
+
+    // AI-generated:
+    /// Return the conflict action, if any.
+    pub fn get_action(&self) -> Option<&OnConflictAction> {
+        self.action.as_ref()
+    }
+
+    // AI-generated:
+    /// Return the action filter condition.
+    pub fn get_action_where(&self) -> &ConditionHolder {
+        &self.action_where
+    }
+
     /// Set ON CONFLICT target column
     pub fn column<C>(column: C) -> Self
     where
@@ -571,5 +595,29 @@ impl OnConflict {
     {
         self.action_where.add_condition(condition.into_condition());
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn on_conflict_accessors() {
+        let on_conflict = OnConflict::columns([Alias::new("id")])
+            .update_columns([Alias::new("name")])
+            .target_and_where(Expr::col(Alias::new("id")).gt(0))
+            .action_and_where(Expr::col(Alias::new("name")).ne(""))
+            .to_owned();
+        assert!(matches!(
+            on_conflict.get_targets(),
+            OnConflictTarget::Identifiers(_)
+        ));
+        assert!(!on_conflict.get_target_where().is_empty());
+        assert!(matches!(
+            on_conflict.get_action(),
+            Some(OnConflictAction::Update(_))
+        ));
+        assert!(!on_conflict.get_action_where().is_empty());
     }
 }
