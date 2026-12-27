@@ -64,6 +64,66 @@ impl InsertStatement {
         Self::default()
     }
 
+    // AI-generated:
+    /// Return the target table, if any.
+    pub fn get_table(&self) -> Option<&TableRef> {
+        self.table.as_deref()
+    }
+
+    // AI-generated:
+    /// Return the insert columns.
+    pub fn get_columns(&self) -> &[DynIden] {
+        &self.columns
+    }
+
+    // AI-generated:
+    /// Return the `VALUES` rows, if the insert uses an explicit value list.
+    pub fn get_values(&self) -> Option<&[Vec<Expr>]> {
+        match &self.source {
+            Some(InsertValueSource::Values(rows)) => Some(rows),
+            _ => None,
+        }
+    }
+
+    // AI-generated:
+    /// Return the source query, if the insert uses `INSERT ... SELECT`.
+    pub fn get_select(&self) -> Option<&SelectStatement> {
+        match &self.source {
+            Some(InsertValueSource::Select(select)) => Some(select),
+            _ => None,
+        }
+    }
+
+    // AI-generated:
+    /// Return the `ON CONFLICT` clause, if any.
+    pub fn get_on_conflict(&self) -> Option<&OnConflict> {
+        self.on_conflict.as_ref()
+    }
+
+    // AI-generated:
+    /// Return the `RETURNING` clause, if any.
+    pub fn get_returning(&self) -> Option<&ReturningClause> {
+        self.returning.as_ref()
+    }
+
+    // AI-generated:
+    /// Return the default-values row count, if configured.
+    pub fn get_default_values(&self) -> Option<u32> {
+        self.default_values
+    }
+
+    // AI-generated:
+    /// Return the `WITH` clause, if any.
+    pub fn get_with(&self) -> Option<&WithClause> {
+        self.with.as_ref()
+    }
+
+    // AI-generated:
+    /// Return whether the statement uses `REPLACE`.
+    pub fn is_replace(&self) -> bool {
+        self.replace
+    }
+
     /// Take the ownership of data in the current [`SelectStatement`]
     pub fn take(&mut self) -> Self {
         Self {
@@ -822,5 +882,80 @@ impl InsertStatement {
 
     pub fn build_collect_into<T: QueryBuilder>(&self, query_builder: T, sql: &mut impl SqlWriter) {
         <Self as QueryStatementWriter>::build_collect_into(self, query_builder, sql);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn insert_statement_accessors() {
+        let insert = Query::insert()
+            .into_table(Alias::new("items"))
+            .columns([Alias::new("id"), Alias::new("name")])
+            .values_panic([Expr::val(1), Expr::val("a")])
+            .returning_all()
+            .to_owned();
+        assert_eq!(
+            insert.get_table(),
+            Some(&Alias::new("items").into_table_ref())
+        );
+        assert_eq!(insert.get_columns().len(), 2);
+        assert!(insert.get_values().is_some());
+        assert!(insert.get_select().is_none());
+        assert_eq!(insert.get_default_values(), None);
+        assert!(insert.get_with().is_none());
+        assert!(!insert.is_replace());
+        assert!(insert.get_returning().is_some());
+        assert!(insert.get_on_conflict().is_none());
+
+        let mut select_insert = Query::insert();
+        select_insert
+            .into_table(Alias::new("items"))
+            .columns([Alias::new("id")]);
+        select_insert
+            .select_from(
+                Query::select()
+                    .column(Alias::new("id"))
+                    .from(Alias::new("source"))
+                    .to_owned(),
+            )
+            .expect("select source");
+        assert!(select_insert.get_values().is_none());
+        assert!(select_insert.get_select().is_some());
+
+        let mut upsert = Query::insert();
+        upsert
+            .into_table(Alias::new("items"))
+            .columns([Alias::new("id")])
+            .values_panic([Expr::val(1)])
+            .on_conflict(OnConflict::column(Alias::new("id")).do_nothing().to_owned());
+        assert!(upsert.get_on_conflict().is_some());
+
+        let mut default_insert = Query::insert();
+        default_insert
+            .into_table(Alias::new("items"))
+            .or_default_values();
+        assert_eq!(default_insert.get_default_values(), Some(1));
+
+        let mut with_insert = Query::insert();
+        with_insert
+            .into_table(Alias::new("items"))
+            .columns([Alias::new("id")])
+            .with_cte(WithClause::new())
+            .values_panic([Expr::val(1)]);
+        assert!(with_insert.get_with().is_some());
+
+        #[cfg(any(feature = "backend-mysql", feature = "backend-sqlite"))]
+        {
+            let mut replace = Query::insert();
+            replace
+                .into_table(Alias::new("items"))
+                .columns([Alias::new("id")])
+                .values_panic([Expr::val(1)])
+                .replace();
+            assert!(replace.is_replace());
+        }
     }
 }

@@ -182,6 +182,24 @@ pub struct LockClause {
     pub(crate) behavior: Option<LockBehavior>,
 }
 
+// AI-generated:
+impl LockClause {
+    /// Return the lock type.
+    pub fn get_type(&self) -> LockType {
+        self.r#type
+    }
+
+    /// Return the lock behavior, if any.
+    pub fn get_behavior(&self) -> Option<LockBehavior> {
+        self.behavior
+    }
+
+    /// Return the tables targeted by the lock.
+    pub fn get_tables(&self) -> &[TableRef] {
+        &self.tables
+    }
+}
+
 /// List of union types that can be used in union clause
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -325,6 +343,11 @@ impl SelectStatement {
             #[cfg(feature = "backend-mysql")]
             index_hints: std::mem::take(&mut self.index_hints),
         }
+    }
+
+    /// Return the ORDER BY expressions.
+    pub fn get_orders(&self) -> &[OrderExpr] {
+        &self.orders
     }
 
     /// A shorthand to express if ... else ... when constructing the select statement.
@@ -2320,6 +2343,12 @@ impl SelectStatement {
         self.offset.as_ref()
     }
 
+    // AI-generated:
+    /// Return the row-locking clause, if any.
+    pub fn get_lock(&self) -> Option<&LockClause> {
+        self.lock.as_ref()
+    }
+
     /// Row locking (if supported).
     ///
     /// # Examples
@@ -2983,5 +3012,30 @@ impl SelectStatement {
 
     pub fn cond_where<C: IntoCondition>(&mut self, condition: C) -> &mut Self {
         <Self as ConditionalStatement>::cond_where(self, condition)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn select_lock_accessors() {
+        let locked = Query::select()
+            .column(Alias::new("id"))
+            .from(Alias::new("items"))
+            .lock_with_tables_behavior(
+                LockType::Update,
+                [Alias::new("items")],
+                LockBehavior::SkipLocked,
+            )
+            .to_owned();
+        let lock = locked.get_lock().expect("lock clause");
+        assert_eq!(lock.get_type(), LockType::Update);
+        assert_eq!(lock.get_behavior(), Some(LockBehavior::SkipLocked));
+        assert_eq!(
+            lock.get_tables(),
+            [Alias::new("items").into_table_ref()].as_slice()
+        );
     }
 }
